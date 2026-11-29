@@ -22,7 +22,7 @@ DEPS=(
     build-essential git pkg-config nasm yasm libsdl2-dev
     libx264-dev libx265-dev libvpx-dev libmp3lame-dev 
     libopus-dev libfdk-aac-dev libaom-dev libnuma-dev libv4l-dev
-    libssl-dev
+    libssl-dev libmfx-gen1.2 libvpl-tools
 )
 
 echo "--------------------------------------------------"
@@ -57,7 +57,11 @@ echo "--------------------------------------------------"
 echo "STEP 2: Resolve and Pull Prerequisites via APT"
 echo "--------------------------------------------------"
 if [ "$DETECT_VAAPI" = true ]; then
-    DEPS+=(libva-dev libdrm-dev va-driver-all)
+    sudo add-apt-repository -y universe
+    DEPS+=(
+        libva-dev libdrm-dev libvpl-dev libmfx-gen1.2
+        intel-media-va-driver-non-free va-driver-all vainfo
+    )
 fi
 
 sudo apt update
@@ -143,7 +147,9 @@ if [ "$DETECT_CUDA" = true ]; then
 fi
 
 if [ "$DETECT_VAAPI" = true ]; then
-    CONF_FLAGS+=(--enable-vaapi)
+    CONF_FLAGS+=(--enable-vaapi --enable-libvpl)
+    sudo usermod -aG render,video "${SUDO_USER:-$USER}"
+    echo 'export LIBVA_DRIVER_NAME=iHD' | sudo tee /etc/profile.d/intel-media.sh >/dev/null
 fi
 
 if [ "$DETECT_AMF" = true ]; then
