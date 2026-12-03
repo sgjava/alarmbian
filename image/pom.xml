@@ -25,7 +25,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.14.1</version>
+                <version>3.16.0</version>
                 <configuration>
                     <release>${java.version}</release>
                     <compilerArgs>
@@ -48,7 +48,7 @@
         <dependency>
             <groupId>org.opencv</groupId>
             <artifactId>opencv</artifactId>
-            <version>4.15.0</version> 
+            <version>5.20.0</version> 
             <scope>system</scope>
             <systemPath>${opencv}</systemPath>
         </dependency>

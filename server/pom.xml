@@ -35,7 +35,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.14.1</version> 
+                <version>3.16.0</version> 
                 <configuration>
                     <release>${java.version}</release>
                     <compilerArgs>
@@ -56,7 +56,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
-                <version>3.5.4</version>
+                <version>3.6.1</version>
                 <configuration>
                     <trimStackTrace>false</trimStackTrace>
                     <argLine>-Djava.library.path=${opencv.lib}</argLine>
@@ -85,7 +85,7 @@
         <dependency>
             <groupId>org.opencv</groupId>
             <artifactId>opencv</artifactId>
-            <version>4.15.0</version> 
+            <version>5.20.0</version> 
             <scope>system</scope>
             <systemPath>${opencv}</systemPath>
         </dependency>

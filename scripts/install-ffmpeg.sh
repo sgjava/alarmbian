@@ -1,6 +1,7 @@
 #!/bin/bash
 #
 # Created on May 24, 2026
+# Updated on December 2, 2026
 #
 # @author: sgoldsmith
 #
@@ -11,37 +12,42 @@
 # Steven P. Goldsmith
 # sgjava@gmail.com
 
-set -e
+set -euo pipefail
 
 WORKSPACE="$HOME/ffmpeg_shared_build"
 INSTALL_PREFIX="/usr/local"
+NV_CODEC_HEADERS_TAG="${NV_CODEC_HEADERS_TAG:-n13.0.19.0}"
 
 # Arrays to programmatically accumulate build flags and dependencies
 CONF_FLAGS=()
 DEPS=(
     build-essential git pkg-config nasm yasm libsdl2-dev
-    libx264-dev libx265-dev libvpx-dev libmp3lame-dev 
+    libx264-dev libx265-dev libvpx-dev libmp3lame-dev
     libopus-dev libfdk-aac-dev libaom-dev libnuma-dev libv4l-dev
-    libssl-dev libmfx-gen1.2 libvpl-tools
+    libssl-dev libvpl-tools dkms "linux-headers-$(uname -r)"
 )
 
 echo "--------------------------------------------------"
 echo "STEP 1: Hardware Acceleration Auto-Detection"
 echo "--------------------------------------------------"
 
-# 1. Test for NVIDIA CUDA Pipeline
-if command -v nvidia-smi &> /dev/null || [ -d /usr/local/cuda ]; then
+# 1. Test for NVIDIA CUDA Pipeline and active kernel module/device nodes
+if command -v nvidia-smi &> /dev/null || [ -d /usr/local/cuda ] || [ -c /dev/nvidiactl ]; then
     echo "[DETECTED] NVIDIA hardware/drivers. Preparing NVENC/NVDEC/CUDA runtime infrastructure..."
     DETECT_CUDA=true
 else
     DETECT_CUDA=false
 fi
 
-# 2. Test for Intel/AMD Open Source VAAPI Pipeline
-if [ -c /dev/dri/renderD128 ] || [ -d /sys/module/i915 ] || [ -d /sys/module/amdgpu ]; then
+# 2. Test for Intel/AMD Open Source VAAPI Pipeline (excluding virtual GPUs)
+if [ -d /sys/module/i915 ] || [ -d /sys/module/xe ] || [ -d /sys/module/amdgpu ]; then
     echo "[DETECTED] Intel or AMD DRM subsystems. Enabling VAAPI infrastructure..."
     DETECT_VAAPI=true
+elif [ -c /dev/dri/renderD128 ] && ! grep -qE "vmwgfx|virtio_gpu|qxl|bochs" /proc/modules; then
+    echo "[DETECTED] Physical DRM render node. Enabling VAAPI infrastructure..."
+    DETECT_VAAPI=true
 else
+    echo "[INFO] Virtualized or non-VAAPI display adapter detected. Skipping VAAPI."
     DETECT_VAAPI=false
 fi
 
@@ -67,6 +73,16 @@ fi
 sudo apt update
 sudo apt install -y "${DEPS[@]}"
 
+# Ensure DKMS modules are built and loaded for the running kernel on NVIDIA setups
+if [ "$DETECT_CUDA" = true ]; then
+    if command -v dkms &> /dev/null && ls /usr/src/nvidia* &> /dev/null 2>&1; then
+        sudo dkms autoinstall -k "$(uname -r)" || true
+    fi
+    if ! lsmod | grep -qE "^nvidia\b"; then
+        sudo modprobe nvidia nvidia-uvm nvidia-modeset || true
+    fi
+fi
+
 # Setup or reset a completely pristine workspace for multi-run safety
 if [ -d "$WORKSPACE" ]; then
     echo "Existing build workspace detected. Purging old trees for multi-run safety..."
@@ -79,11 +95,12 @@ echo "--------------------------------------------------"
 echo "STEP 3: Process External Vendor Headers"
 echo "--------------------------------------------------"
 
-# If CUDA is active, clone the required NV-Codec definitions
+# If CUDA is active, clone and pin the required NV-Codec definitions
 if [ "$DETECT_CUDA" = true ]; then
-    echo "Cloning NVENC/NVDEC definitions..."
+    echo "Cloning NVENC/NVDEC definitions (${NV_CODEC_HEADERS_TAG})..."
     git clone --depth 1 https://git.videolan.org/git/ffmpeg/nv-codec-headers.git
     cd nv-codec-headers
+    git checkout "${NV_CODEC_HEADERS_TAG}"
     sudo make install PREFIX="$INSTALL_PREFIX"
     cd "$WORKSPACE"
 fi
@@ -149,7 +166,9 @@ fi
 if [ "$DETECT_VAAPI" = true ]; then
     CONF_FLAGS+=(--enable-vaapi --enable-libvpl)
     sudo usermod -aG render,video "${SUDO_USER:-$USER}"
-    echo 'export LIBVA_DRIVER_NAME=iHD' | sudo tee /etc/profile.d/intel-media.sh >/dev/null
+    if [ -d /sys/module/i915 ] || [ -d /sys/module/xe ]; then
+        echo 'export LIBVA_DRIVER_NAME=iHD' | sudo tee /etc/profile.d/intel-media.sh >/dev/null
+    fi
 fi
 
 if [ "$DETECT_AMF" = true ]; then
@@ -165,7 +184,7 @@ echo "--------------------------------------------------"
 echo "--------------------------------------------------"
 echo "STEP 6: Compile, System Install, and Shared Library Bind"
 echo "--------------------------------------------------"
-make -j$(nproc)
+make -j"$(nproc)"
 sudo make install
 sudo ldconfig
 
@@ -179,4 +198,26 @@ ls -l "$INSTALL_PREFIX/bin/ffprobe"
 echo "--------------------------------------------------"
 echo "Available hardware acceleration mechanisms built:"
 "$INSTALL_PREFIX/bin/ffmpeg" -hwaccels
+echo "--------------------------------------------------"
+if [ "$DETECT_VAAPI" = true ] && [ -c /dev/dri/renderD128 ]; then
+    echo "Running Intel/AMD VAAPI smoke test..."
+    if [ -d /sys/module/i915 ] || [ -d /sys/module/xe ]; then
+        LIBVA_DRIVER_NAME=iHD "$INSTALL_PREFIX/bin/ffmpeg" -hide_banner -loglevel error \
+            -vaapi_device /dev/dri/renderD128 \
+            -f lavfi -i testsrc2=duration=1:size=1280x720:rate=30 \
+            -vf 'format=nv12,hwupload' -c:v h264_vaapi -qp 23 -f null -
+    else
+        "$INSTALL_PREFIX/bin/ffmpeg" -hide_banner -loglevel error \
+            -vaapi_device /dev/dri/renderD128 \
+            -f lavfi -i testsrc2=duration=1:size=1280x720:rate=30 \
+            -vf 'format=nv12,hwupload' -c:v h264_vaapi -qp 23 -f null -
+    fi
+    echo "VAAPI h264_vaapi smoke test passed."
+else
+    echo "Running software libx264 smoke test..."
+    "$INSTALL_PREFIX/bin/ffmpeg" -hide_banner -loglevel error \
+        -f lavfi -i testsrc2=duration=1:size=1280x720:rate=30 \
+        -c:v libx264 -crf 23 -f null -
+    echo "Software libx264 smoke test passed."
+fi
 echo "--------------------------------------------------"

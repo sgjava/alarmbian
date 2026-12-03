@@ -5,7 +5,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.0.6</version> 
+        <version>4.2.0</version> 
         <relativePath/> 
     </parent>
 
@@ -28,15 +28,15 @@
     <properties>
         <java.version>25</java.version>
         <maven.compiler.release>${java.version}</maven.compiler.release>
-        <lombok.version>1.18.46</lombok.version>        
+        <lombok.version>1.18.48</lombok.version>        
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <maven.compiler.source>25</maven.compiler.source>
         <maven.compiler.target>25</maven.compiler.target>
         <site.installationModule>${project.artifactId}</site.installationModule>
-        <opencv>${user.home}/opencv/build/bin/opencv-4150.jar</opencv>
+        <opencv>${user.home}/opencv/build/bin/opencv-520.jar</opencv>
         <opencv.lib>${user.home}/opencv/build/lib</opencv.lib>
-        <opencv.version>4.15.0</opencv.version>
+        <opencv.version>5.20.0</opencv.version>
     </properties>
 
     <build>
@@ -44,7 +44,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.14.1</version>
+                <version>3.16.0</version>
                 <configuration>
                     <release>${java.version}</release>
                     <compilerArgs>
@@ -74,7 +74,7 @@
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-install-plugin</artifactId>
-                        <version>3.1.4</version>
+                        <version>3.2.0</version>
                         <executions>
                             <execution>
                                 <id>install-opencv</id>
